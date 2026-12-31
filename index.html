@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ત્રિકોણમિતીય વિધેયો - એનિમેટેડ વિઝ્યુલાઈઝર</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans Gujarati', sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+    }
+    canvas {
+      background: #1e293b;
+      border-radius: 1rem;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+  <!-- Header -->
+  <div class="text-center mb-4 max-w-4xl w-full">
+    <h1 class="text-3xl md:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
+      ધોરણ ૧૧ સાયન્સ: ત્રિકોણમિતીય વિધેયો (Unit Circle)
+    </h1>
+    <p class="text-slate-400 mt-1 text-sm md:text-base">
+      વિડિયો રેકોર્ડિંગ માટે લાઈવ એનિમેશન: $\sin\theta$, $\cos\theta$ અને ASTC નિયમ
+    </p>
+  </div>
+
+  <!-- Main Canvas Container -->
+  <div class="w-full max-w-5xl bg-slate-900 p-4 rounded-2xl border border-slate-700 shadow-2xl">
+    <canvas id="trigCanvas" width="960" height="440" class="w-full h-auto block"></canvas>
+
+    <!-- Live Values Panel -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4 text-center">
+      <div class="bg-slate-800 p-3 rounded-xl border border-slate-700">
+        <div class="text-xs text-slate-400">ખૂણો (Angle θ)</div>
+        <div id="angleVal" class="text-xl font-bold text-yellow-400">45°</div>
+      </div>
+      <div class="bg-slate-800 p-3 rounded-xl border border-rose-500/40">
+        <div class="text-xs text-rose-300">sin θ (y-યામ)</div>
+        <div id="sinVal" class="text-xl font-bold text-rose-400">0.71</div>
+      </div>
+      <div class="bg-slate-800 p-3 rounded-xl border border-sky-500/40">
+        <div class="text-xs text-sky-300">cos θ (x-યામ)</div>
+        <div id="cosVal" class="text-xl font-bold text-sky-400">0.71</div>
+      </div>
+      <div class="bg-slate-800 p-3 rounded-xl border border-emerald-500/40">
+        <div class="text-xs text-emerald-300">ચરણ (Quadrant)</div>
+        <div id="quadVal" class="text-lg font-bold text-emerald-400">I (All +)</div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-4 mt-4 pt-4 border-t border-slate-700">
+      <div class="flex gap-2">
+        <button id="playPauseBtn" class="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg transition shadow-lg">
+          Pause ⏸
+        </button>
+        <button id="resetBtn" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-lg transition">
+          Reset ↺
+        </button>
+      </div>
+      
+      <div class="flex items-center gap-3 flex-1 max-w-md">
+        <span class="text-sm text-slate-300 whitespace-nowrap">ખૂણો બદલો:</span>
+        <input id="angleSlider" type="range" min="0" max="360" value="45" class="w-full accent-cyan-500 cursor-pointer">
+      </div>
+
+      <div class="flex items-center gap-4 text-sm">
+        <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+          <input type="checkbox" id="showASTC" checked class="accent-emerald-500 w-4 h-4">
+          ASTC નિયમ
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+          <input type="checkbox" id="showWave" checked class="accent-rose-500 w-4 h-4">
+          ગ્રાફ (Wave)
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('trigCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const angleSlider = document.getElementById('angleSlider');
+    const showASTC = document.getElementById('showASTC');
+    const showWave = document.getElementById('showWave');
+
+    const angleValEl = document.getElementById('angleVal');
+    const sinValEl = document.getElementById('sinVal');
+    const cosValEl = document.getElementById('cosVal');
+    const quadValEl = document.getElementById('quadVal');
+
+    let angleDeg = 45;
+    let isPlaying = true;
+    let lastTime = 0;
+
+    // Layout constants
+    const cx = 220;
+    const cy = 220;
+    const r = 135;
+    const waveStartX = 430;
+    const waveWidth = 480;
+
+    function getQuadrantInfo(deg) {
+      const d = deg % 360;
+      if (d >= 0 && d < 90) return { text: 'I (All +)', color: '#34d399' };
+      if (d >= 90 && d < 180) return { text: 'II (Sin +)', color: '#fb7185' };
+      if (d >= 180 && d < 270) return { text: 'III (Tan +)', color: '#facc15' };
+      return { text: 'IV (Cos +)', color: '#38bdf8' };
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const rad = -angleDeg * Math.PI / 180; // Negative because canvas Y is inverted
+      const px = cx + r * Math.cos(rad);
+      const py = cy + r * Math.sin(rad);
+
+      const sinT = Math.sin(angleDeg * Math.PI / 180);
+      const cosT = Math.cos(angleDeg * Math.PI / 180);
+
+      // Grid / Axes for Circle
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - r - 40, cy);
+      ctx.lineTo(cx + r + 40, cy);
+      ctx.moveTo(cx, cy - r - 40);
+      ctx.lineTo(cx, cy + r + 40);
+      ctx.stroke();
+
+      // Axis labels
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('X (+1)', cx + r + 10, cy - 8);
+      ctx.fillText('-1', cx - r - 25, cy - 8);
+      ctx.fillText('Y (+1)', cx + 8, cy - r - 15);
+      ctx.fillText('-1', cx + 8, cy + r + 25);
+
+      // ASTC Labels in Quadrants
+      if (showASTC.checked) {
+        ctx.font = 'bold 18px sans-serif';
+        ctx.textAlign = 'center';
+        
+        ctx.fillStyle = (angleDeg >= 0 && angleDeg < 90) ? '#34d399' : '#475569';
+        ctx.fillText('A (All +)', cx + 65, cy - 60);
+
+        ctx.fillStyle = (angleDeg >= 90 && angleDeg < 180) ? '#fb7185' : '#475569';
+        ctx.fillText('S (Sin +)', cx - 65, cy - 60);
+
+        ctx.fillStyle = (angleDeg >= 180 && angleDeg < 270) ? '#facc15' : '#475569';
+        ctx.fillText('T (Tan +)', cx - 65, cy + 75);
+
+        ctx.fillStyle = (angleDeg >= 270 && angleDeg <= 360) ? '#38bdf8' : '#475569';
+        ctx.fillText('C (Cos +)', cx + 65, cy + 75);
+        ctx.textAlign = 'left';
+      }
+
+      // Unit Circle
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Angle arc
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 32, 0, rad, true);
+      ctx.stroke();
+
+      // Theta label
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('θ', cx + 38 * Math.cos(rad / 2), cy + 38 * Math.sin(rad / 2) + 5);
+
+      // Cosine line (x-axis projection)
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, cy);
+      ctx.stroke();
+
+      // Sine line (y-axis projection)
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(px, cy);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      // Radius line
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      // Point P(x, y)
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(px, py, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText(`P(cosθ, sinθ)`, px + 12, py - 10);
+
+      // Wave Graph Section
+      if (showWave.checked) {
+        // Horizontal axis for graph
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(waveStartX, cy);
+        ctx.lineTo(waveStartX + waveWidth, cy);
+        ctx.moveTo(waveStartX, cy - r - 20);
+        ctx.lineTo(waveStartX, cy + r + 20);
+        ctx.stroke();
+
+        // Key angle markers on graph
+        const markers = [
+          { deg: 0, label: '0°' },
+          { deg: 90, label: '90°' },
+          { deg: 180, label: '180°' },
+          { deg: 270, label: '270°' },
+          { deg: 360, label: '360°' }
+        ];
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        markers.forEach(m => {
+          const mx = waveStartX + (m.deg / 360) * waveWidth;
+          ctx.beginPath();
+          ctx.moveTo(mx, cy - 5);
+          ctx.lineTo(mx, cy + 5);
+          ctx.stroke();
+          ctx.fillText(m.label, mx, cy + 22);
+        });
+        ctx.textAlign = 'left';
+
+        // Draw dashed connecting line from P(x,y) to Sin Wave
+        const currentWaveX = waveStartX + (angleDeg / 360) * waveWidth;
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(currentWaveX, py);
+        ctx.stroke();
+        ctx.restore();
+
+        // Draw Sin Wave
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let d = 0; d <= angleDeg; d++) {
+          const wx = waveStartX + (d / 360) * waveWidth;
+          const wy = cy - r * Math.sin(d * Math.PI / 180);
+          if (d === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+
+        // Draw Cos Wave
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let d = 0; d <= angleDeg; d++) {
+          const wx = waveStartX + (d / 360) * waveWidth;
+          const wy = cy - r * Math.cos(d * Math.PI / 180);
+          if (d === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+
+        // Moving dots on waves
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.arc(currentWaveX, py, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        const cosY = cy - r * cosT;
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(currentWaveX, cosY, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Legend
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillStyle = '#fb7185';
+        ctx.fillText('— sin θ', waveStartX + 10, cy - r - 15);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('— cos θ', waveStartX + 85, cy - r - 15);
+      }
+
+      // Update UI Readouts
+      angleValEl.textContent = `${Math.round(angleDeg)}°`;
+      sinValEl.textContent = sinT.toFixed(2);
+      cosValEl.textContent = cosT.toFixed(2);
+      const q = getQuadrantInfo(angleDeg);
+      quadValEl.textContent = q.text;
+      quadValEl.style.color = q.color;
+    }
+
+    function animate(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = (timestamp - lastTime) / 1000;
+      lastTime = timestamp;
+
+      if (isPlaying) {
+        angleDeg = (angleDeg + dt * 36) % 360; // 10 seconds per full rotation
+        angleSlider.value = angleDeg;
+      }
+
+      draw();
+      requestAnimationFrame(animate);
+    }
+
+    // Event Listeners
+    playPauseBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playPauseBtn.textContent = isPlaying ? 'Pause ⏸' : 'Play ▶';
+    });
+
+    resetBtn.addEventListener('click', () => {
+      angleDeg = 0;
+      angleSlider.value = 0;
+      draw();
+    });
+
+    angleSlider.addEventListener('input', (e) => {
+      angleDeg = parseFloat(e.target.value);
+      draw();
+    });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
